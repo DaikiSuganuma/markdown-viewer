@@ -4,7 +4,7 @@ subtitle: docs/01_markdown-viewer-custom-spec.md v1.0 に対する実装計画
 version: 1.0
 date: 2026-08-24
 base: DaikiSuganuma/markdown-viewer (fork of simov/markdown-viewer 5.3)
-status: 承認済 / F0–F5 実装完了・ブラウザ実機検証は未
+status: 承認済 / 実装完了・F4-3 検証済 / ブラウザでの回帰確認のみ未
 branch: feature/user-assets
 ---
 
@@ -28,7 +28,7 @@ branch: feature/user-assets
 | §2.4 やらないこと | 踏襲 + 追加（§6） |
 | §3 参照実装 | F4 で流用。ただし `md.js` はイベント駆動に書き換え（§1.3） |
 | §4 検証手順 | **§4 で拡張**（回帰確認を追加） |
-| §5 未検証事項 | **§1 で 5/6 件を解消**。残 1 件は F4 のタスクに落とす |
+| §5 未検証事項 | **§1 で全 6 件を解消**（5 件は実装前、`cjk` × `breaks` は F4-3 で） |
 
 ### 0.2 前提
 
@@ -41,7 +41,7 @@ branch: feature/user-assets
 
 ## 1. 事前検証の結果 — 仕様書 §5 の解消
 
-コードリーディングにより、6 件中 5 件を実装前に解消した。結論を先に示す。
+コードリーディングにより 6 件中 5 件を実装前に解消し、残る 1 件も F4-3 で解消した。結論を先に示す。
 
 | # | 項目 | 結論 | 状態 |
 |---|---|---|---|
@@ -49,7 +49,7 @@ branch: feature/user-assets
 | 5.2 | Shadow DOM を使っているか | **使っていない**（light DOM） | 解消 |
 | 5.3 | テーマ CSS の注入タイミングと詳細度 | 2 系統。挿入先を `documentElement` にすれば `!important` 不要 | 解消 |
 | 5.4 | autoreload 有効時の再注入 | `<link>` は生存。**JS の DOM 変更は消える** | 解消（要対策） |
-| 5.5 | `cjk` と `breaks` の同時挙動 | vendor 未生成のため未確認 | **未解消 → F4-3** |
+| 5.5 | `cjk` と `breaks` の同時挙動 | **`cjk` が `breaks` を打ち消す**。推奨は cjk ON / breaks OFF | 解消（F4-3 完了） |
 | 5.6 | 拡張リソースのキャッシュ挙動 | `<link href="file:///">` 方式では該当なし | 解消（該当なし） |
 
 ### 1.1 (5.2) Shadow DOM は使用していない【解消】
@@ -139,18 +139,46 @@ styler のコードは本リポジトリに存在せず、流用もしないた�
 仕様書 §5.6 が懸念していたのは案 B（独立拡張が `content_scripts` に CSS を直接指定する場合）であり、
 案 D を採る本計画では発生しない。
 
-### 1.6 (5.5) `cjk` と `breaks` の同時挙動【未解消 → F4-3】
+### 1.6 (5.5) `cjk` と `breaks` の同時挙動【解消 / F4-3 完了】
 
 `background/compilers/markdown-it.js:53` で `markdown-it-cjk-breaks` を条件付き `use` している。
-しかし実体は `vendor/markdown-it.min.js`（gitignore・未ビルド）にバンドルされており、
-現時点でプラグインのソースを読めない。
+ビルド後の `vendor/markdown-it.min.js` を Node 上で読み込み、`compile()` と同じパイプラインを
+再現して 4 通りの組み合わせを比較した（実機のブラウザは不要だった）。
 
-プラグインの性質上（CJK 隣接の softbreak を潰す）、`breaks: true`（softbreak → `<br>`）とは
-**衝突する可能性が高い**。「エージェントに一文一行で出力させる」運用を採るかどうかがこれに依存するため、
-F4 で実機検証する。回避策は 2 つ用意しておく:
+**結論: `cjk` が `breaks` を打ち消す。ただし打ち消すのは CJK 同士が隣接する改行だけ。**
 
-- (a) `cjk` を OFF にして `breaks` を使う
-- (b) 両方 OFF にし、仕様書 §3.3 の句点改行 JS（推奨は `<br>` ではなく `span.ku` 挿入版）で代替する
+入力 `これは一文目です。\nこれは二文目です。`（一文一行）:
+
+| cjk | breaks | 出力 |
+|:-:|:-:|---|
+| OFF | OFF | `<p>これは一文目です。\nこれは二文目です。</p>`（改行は空白として描画される） |
+| OFF | ON | `<p>これは一文目です。<br>\nこれは二文目です。</p>` |
+| ON | OFF | `<p>これは一文目です。これは二文目です。</p>` |
+| **ON** | **ON** | `<p>これは一文目です。これは二文目です。</p>` ← **`breaks` が効いていない** |
+
+入力 `これは日本語。\nEnglish sentence follows.`（CJK と ASCII の境界）:
+
+| cjk | breaks | 出力 |
+|:-:|:-:|---|
+| ON | ON | `<p>これは日本語。<br>\nEnglish sentence follows.</p>` ← **ここでは `breaks` が効く** |
+
+つまり `cjk` は「改行の両側が CJK のとき」だけ softbreak を削除する。
+`breaks` を併用しても、消された softbreak は `<br>` にならない。
+
+**推奨構成: `cjk` = ON / `breaks` = OFF + `examples/sentence-line-breaks.js`**
+
+理由:
+
+- `cjk` を OFF にすると、ソースの折り返し改行が**全角文字の間の半角空白**として描画され、
+  日本語では不自然な隙間になる（上表 1 行目）。`cjk` は ON が望ましい
+- `breaks` を ON にすると「一文を読みやすさのために複数行で書いた」だけの改行まで
+  `<br>` になり、短冊状になる（仕様書 §3.3 が懸念していた状態そのもの）
+- 句点での改行は `sentence-line-breaks.js` に任せたほうが制御が効く。
+  括弧の中を除外する、ブロック末尾では改行しない、といった判断は
+  markdown-it の `breaks` にはできない
+
+この構成なら、ソース側は「一文一行」でも「途中で折り返し」でもよく、
+表示は常に「句点で改行」に揃う。エージェントの出力形式に依存しない。
 
 ### 1.7 追加で判明した実装上の要点（仕様書に記載なし）
 
@@ -342,7 +370,7 @@ document.addEventListener('md:rendered', apply)
 |---|---|---|
 | F3-1 | `background/inject.js` の `args` に `assets` を追加 | — |
 | F3-2 | 同 scripts 配列に `state.assets.enable && '/content/assets.js'` を追加（`content/index.js` `content/scroll.js` より**後ろ**） | 無効時はファイルが注入されない |
-| F3-3 | `content/assets.js`: CSS の `<link>` を `documentElement` に append | DevTools Network に `md.css` が 200 で出る |
+| F3-3 | `content/assets.js`: CSS の `<link>` を `documentElement` に append | DevTools Network に CSS が 200 で出る |
 | F3-4 | 同: `#_html` 出現後に JS の `<script>` を append | Console に注入ログが出る |
 | F3-5 | 同: `localonly` && 非 `file:` のスキップとフォールバック | `https://` の md を開いても通常表示。Console に info が 1 行 |
 | F3-6 | 同: `MutationObserver` で `md:rendered` を発火（rAF で束ねる） | autoreload 有効時、md を保存し直すとイベントが 1 回発火する |
@@ -404,9 +432,9 @@ service worker コンソールから設定を直接書き込めば単体で検�
 1. `chrome://extensions` で「ファイルの URL へのアクセスを許可する」が ON
 2. 検証用 `.md`（見出し・表・コードブロック・箇条書き・引用・長い日本語段落）を開く
 3. DevTools Console に注入ログが出る
-4. Network タブで `md.css` / `md.js` が 200 で読まれている
+4. Network タブで指定した CSS / JS が 200 で読まれている
 5. Styles ペインで注入規則に打ち消し線が出ていない
-6. `md.css` を編集 → `Ctrl+Shift+R` で反映される
+6. CSS を編集 → `Ctrl+Shift+R` で反映される
 7. GitHub.com の README を開いて**見た目が変わっていない**
 8. `https://` 上の md を開いてエラーではなく通常表示にフォールバックする
 9. **（追加）** autoreload を ON にして md を保存 → 再レンダリング後も JS の加工が残る
@@ -525,7 +553,7 @@ service worker コンソールから設定を直接書き込めば単体で検�
 | F2 options UI | ✅ | `options/assets.js` 新規、`index.html` / `popup/index.js` / `index.css` に接続 |
 | F3 注入 | ✅ | `content/assets.js` 新規、`inject.js` に 2 行 |
 | F4-1, F4-2, F4-4 日本語アセット | ✅ | `examples/japanese-typography.css`, `examples/sentence-line-breaks.js` |
-| F4-3 `cjk` × `breaks` 検証 | ⏳ **未** | 実機での出力比較が必要 |
+| F4-3 `cjk` × `breaks` 検証 | ✅ | §1.6 に結果。`vendor/markdown-it.min.js` を Node で読み、compile() を再現して比較 |
 | F4-5 同梱場所の判断 | ✅ | B.2-3 |
 | F5-1 README | ✅ | User Assets 節を追加 |
 | F5-2 CLAUDE.md | ✅ | 設計上の 2 つの不変条件を記載 |
@@ -642,4 +670,4 @@ DOM 加工が用途なので実害はなく、styler の挙動とも一致する
    - JS paths に `D:\Projects\GitHub\markdown-viewer\examples\sentence-line-breaks.js`
 4. 日本語の `.md` を開いてリロードし、§4.1 のチェックリスト 1〜12 を実施
 5. §4.2 の回帰確認を実施
-6. F4-3（`cjk` × `breaks` の 4 通り）を実施し、結果を本書に追記
+6. popup の Compiler タブで `cjk` を ON、`breaks` を OFF にする（§1.6 の推奨構成）
