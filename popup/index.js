@@ -407,6 +407,10 @@ var Popup = () => {
           )
         ),
       ),
+
+      m('.col-12',
+        assets.render()
+      ),
     )
 
   return {state, render, options}
@@ -421,4 +425,5 @@ if (document.querySelector('.is-popup')) {
 else {
   var settings = Settings()
   var custom = Custom()
+  var assets = Assets()
 }

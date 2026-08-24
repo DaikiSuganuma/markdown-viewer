@@ -10,6 +10,7 @@ md.inject = ({storage: {state}}) => (id) => {
       content: state.content,
       compiler: state.compiler,
       custom: state.custom,
+      assets: state.assets,
       icon: state.settings.icon,
     }],
     func: (_args) => {
@@ -38,6 +39,7 @@ md.inject = ({storage: {state}}) => (id) => {
       '/content/index.js',
       '/content/scroll.js',
       state.content.autoreload && '/content/autoreload.js',
+      state.assets.enable && '/content/assets.js',
     ].filter(Boolean).flat(),
     injectImmediately: true
   })

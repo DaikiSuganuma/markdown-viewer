@@ -152,6 +152,32 @@ md.messages = ({storage: {defaults, state, set}, compilers, mathjax, xhr, webreq
     else if (req.message === 'custom.get') {
       sendResponse(state.custom)
     }
+    else if (req.message === 'assets.scripts') {
+      // injected into the page world: a script element created by the content
+      // script inherits the extension CSP, which rejects file:// sources
+      chrome.scripting.executeScript({
+        target: {tabId: sender.tab.id},
+        world: 'MAIN',
+        args: [req.urls],
+        func: (urls) => {
+          urls.forEach((url) => {
+            var script = document.createElement('script')
+            script.src = url
+            script.onerror = () => console.error(`[md] failed to load ${url}`)
+            document.documentElement.appendChild(script)
+          })
+        },
+        injectImmediately: true
+      }, sendResponse)
+    }
+    else if (req.message === 'assets.get') {
+      sendResponse(state.assets)
+    }
+    else if (req.message === 'assets.set') {
+      set({assets: req.assets})
+        .then(() => sendResponse({}))
+        .catch((err) => sendResponse({error: err.message}))
+    }
     else if (req.message === 'custom.set') {
       set({custom: req.custom}).then(sendResponse).catch((err) => {
         if (/QUOTA_BYTES_PER_ITEM quota exceeded/.test(err.message)) {

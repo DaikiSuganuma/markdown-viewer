@@ -289,6 +289,37 @@ h4 {
 }
 
 /*---------------------------------------------------------------------------*/
+/*user assets*/
+
+.m-assets .m-switch {
+  width: 100%;
+}
+.m-assets .m-textarea {
+  font-family: monospace;
+  font-size: .85rem;
+  line-height: 1.4rem;
+  width: 100%;
+  color: #000;
+  background-color: #fff;
+  border: 1px solid #ececec;
+  border-radius: 2px;
+  padding: 6px 8px;
+  margin-bottom: 10px;
+  resize: vertical;
+  white-space: pre;
+  overflow-wrap: normal;
+  overflow-x: auto;
+}
+.m-assets .m-error {
+  color: #dc3545;
+  overflow-wrap: anywhere;
+}
+.m-assets .m-note {
+  font-size: .85rem !important;
+  color: #6c757d;
+}
+
+/*---------------------------------------------------------------------------*/
 /*footer*/
 
 footer {

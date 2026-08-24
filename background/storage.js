@@ -68,6 +68,12 @@ md.storage.defaults = (compilers) => {
     custom: {
       theme: '',
       color: 'auto',
+    },
+    assets: {
+      enable: false,
+      css: [],
+      js: [],
+      localonly: true,
     }
   }
 
@@ -191,6 +197,15 @@ md.storage.migrations = (state) => {
     state.custom = {
       theme: '',
       color: 'auto'
+    }
+  }
+  // v5.3 -> user assets
+  if (state.assets === undefined) {
+    state.assets = {
+      enable: false,
+      css: [],
+      js: [],
+      localonly: true,
     }
   }
 }

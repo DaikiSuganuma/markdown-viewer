@@ -32,6 +32,7 @@
 - **[Themes](#themes)**
 - **[Compiler Options](#compiler-options)**
 - **[Content Options](#content-options)**
+- **[User Assets](#user-assets)**
 - **[Manage Origins](#manage-origins)**
 - **[Syntax Examples](#syntax-examples)**
 
@@ -184,6 +185,82 @@ Alternatively code blocks can be wrapped in HTML tags:
 ## ToC
 
 Generates Table of Contents (ToC) based on the headers found in the markdown document.
+
+---
+
+# User Assets
+
+Apply your own CSS and JavaScript files to rendered markdown, without the 8KB limit of a
+[Custom Theme](#custom-theme) and without touching the markdown files themselves.
+
+1. Click on the Markdown Viewer icon and select `Advanced Options`
+2. Go to Settings and turn on `Enable` under User Assets
+3. Enter the paths to your files, one per line
+4. Reload the markdown tab
+
+| Option | Default | Description
+| :-     | :-:     | :-
+| **Enable** | `false` | Inject the files below into rendered markdown
+| **Local files only** | **`true`** | Inject only into `file://` pages
+| **CSS paths** | | One `file:///` URL per line, ending in `.css`
+| **JS paths** | | One `file:///` URL per line, ending in `.js`
+
+The extension never reads these files - it only points the page at them - so they can live anywhere on
+disk, under your own version control. Editing a file and pressing `Ctrl+Shift+R` on the markdown tab
+picks up the change.
+
+> Requires `Allow access to file URLs` to be enabled for the extension. See [Local Files](#local-files).
+
+> Windows paths are accepted and converted: `C:\dir\md.css` becomes `file:///C:/dir/md.css`
+
+> Paths that are not a local `.css` or `.js` are listed as ignored under the input and are not saved.
+
+## Scope
+
+Local files cannot be applied to remote origins - a `https://` page is not allowed to load a `file://`
+stylesheet. With `Local files only` turned on the extension skips injection entirely on anything that is
+not a `file://` page, and the document renders as usual.
+
+## Writing a stylesheet
+
+Anchor your selectors on `#_html`. It is the wrapper around the rendered markdown and its id does not
+change, while its class does: `markdown-body` on the `github` and `github-dark` themes, `markdown-theme`
+on all the others.
+
+Injected stylesheets are appended after the theme, so `!important` is not needed to override it.
+
+Width is the one thing that needs care. Picking anything other than `auto` for Content Width puts a
+`_width-<value>` class on `#_html` and applies the width with `!important`. A plain `max-width` in your
+stylesheet either loses to it, or - with `!important` of its own - silently overrides the setting, so the
+dropdown appears to do nothing. Scope the rule to the `auto` case instead:
+
+```css
+/* only when Content Width is auto */
+html body #_html:not([class*="_width-"]) { max-width: 46em; }
+```
+
+## Writing a script
+
+The rendered markdown is rebuilt whenever the document is re-rendered - on
+[autoreload](#autoreload) or a theme switch - which discards any changes a script made to the DOM.
+Scripts are injected once and are expected to re-apply themselves on the `md:rendered` event:
+
+```js
+var apply = () => { /* modify the rendered DOM */ }
+
+apply()
+document.addEventListener('md:rendered', apply)
+```
+
+> `md:rendered` fires on `document` after the DOM settles. The extension stops listening while the event
+> is being handled, so changes made by a handler do not trigger it again.
+
+> Scripts run in the page, not in the extension, so `chrome.*` is not available to them. This is also why
+> they are loaded through the background: a `<script>` element created by the extension inherits the
+> extension's `script-src 'self'` policy, which rejects a `file://` source. Stylesheets are not affected.
+
+See `examples/japanese-typography.css` and `examples/sentence-line-breaks.js` for a working pair - Japanese typography on top of the
+`github` theme, and a line break after each sentence in paragraphs, list items and table cells.
 
 ---
 
